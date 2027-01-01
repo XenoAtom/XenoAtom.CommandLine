@@ -86,7 +86,7 @@ internal static class HelpMarkupWriter
 
         var prototypeMarkup = MarkupStyleHelper.ApplyStyle(prototypeStyle, row.Prototype);
         var description = row.Description ?? string.Empty;
-        var descriptionLines = new List<string>(TextWrapper.WrapLines(description, descriptionFirstWidth, descriptionRemainingWidth));
+        var descriptionLines = new List<string>(StringCoda.WrappedLines(description, descriptionFirstWidth, descriptionRemainingWidth));
 
         if (descriptionLines.Count == 0)
         {
@@ -115,7 +115,7 @@ internal static class HelpMarkupWriter
 
     private static void WriteWrappedText(MarkupAtomicWriter.Writer writer, string text, string style, string prefix, int firstWidth, int remainingWidth)
     {
-        var lines = TextWrapper.WrapLines(text, firstWidth, remainingWidth);
+        var lines = StringCoda.WrappedLines(text, firstWidth, remainingWidth);
         var usePrefix = false;
         foreach (var line in lines)
         {

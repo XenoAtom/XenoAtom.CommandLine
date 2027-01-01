@@ -98,8 +98,24 @@ internal static class StringCoda
             if (IsEolChar(description[i]))
                 sep = i + 1;
         }
-        if (sep == -1 || end == description.Length)
+        if (end == description.Length)
             return end;
-        return sep;
+
+        // The word at the end of the line.
+        int wordStart = end;
+        while (wordStart > start && !char.IsWhiteSpace(description[wordStart - 1]))
+            --wordStart;
+        int wordEnd = end;
+        while (!char.IsWhiteSpace(description[wordEnd]) && ++wordEnd < description.Length) { }
+
+        // Only a word that is wider than a whole line is split, after a character such as '.' or '/' if it has one.
+        if (wordEnd - wordStart > length)
+            return sep == -1 ? end : sep;
+
+        // A word that fits exactly stays if it ends with such a character, or is alone. The line then ends after the white space.
+        if (wordStart < end && wordEnd == end && (wordStart == start || IsEolChar(description[end - 1])))
+            return end + (string.CompareOrdinal(description, end, "\r\n", 0, 2) == 0 ? 2 : 1);
+
+        return wordStart;
     }
 }

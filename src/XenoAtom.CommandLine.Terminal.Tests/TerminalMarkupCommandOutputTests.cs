@@ -41,6 +41,24 @@ public sealed class TerminalMarkupCommandOutputTests
     }
 
     [TestMethod]
+    public void Help_DoesNotSplitAName()
+    {
+        var backend = new InMemoryTerminalBackend(new TerminalSize(120, 40));
+        using var session = TerminalHost.Open(backend, new TerminalOptions { ImplicitStartInput = true }, force: true);
+
+        var output = new TerminalMarkupCommandOutput(new TerminalMarkupOutputOptions { UseTerminalWindowWidth = false });
+        new CommandApp("app")
+        {
+            { "page=", "Opens the page of the app now, like practice.backup or other.", _ => { } },
+            "Opens the page of the app, and a line of text that is not a column now has practice.backup too."
+        }.ShowHelp(output, new CommandRunConfig(Width: 80));
+
+        var text = backend.GetOutText();
+        StringAssert.DoesNotMatch(text, new System.Text.RegularExpressions.Regex(@"practice\.\s"));
+        Assert.AreEqual(3, text.Split("practice.backup").Length, text);
+    }
+
+    [TestMethod]
     public async Task Error_UsesDiagnosticUnderline_WhenAvailable()
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
