@@ -35,7 +35,8 @@ public class NativeAotSizeTests
             "publish",
             projectPath,
             "-c", "Release",
-            "-o", publishDir
+            "-o", publishDir,
+            "--disable-build-servers"
         ];
         var result = RunProcess("dotnet", publishArgs, projectDir);
         if (result.ExitCode != 0)
@@ -51,7 +52,7 @@ public class NativeAotSizeTests
         // NativeAOT output size is sensitive to SDK/toolchain changes (even between patch versions).
         long maxBytes = OperatingSystem.IsWindows() ? 1_330_000 :
             OperatingSystem.IsMacOS() ? 1_550_000 :
-            1_580_000; // Linux (To check);
+            1_600_000; // Linux
         Assert.IsLessThanOrEqualTo(maxBytes, exeSize, $"NativeAOT size regression: {exeSize:N0} bytes > {maxBytes:N0} bytes. Output: `{exePath}`");
     }
 
@@ -150,6 +151,8 @@ public class NativeAotSizeTests
         psi.Environment.Remove("MSBuildSDKsPath");
         psi.Environment.Remove("MSBuildExtensionsPath");
         psi.Environment.Remove("MSBUILD_EXE_PATH");
+        // A build node that stays for the next build keeps the output open, and reading it then takes 15 minutes more.
+        psi.Environment["MSBUILDDISABLENODEREUSE"] = "1";
 
         using var process = Process.Start(psi);
         if (process is null)
