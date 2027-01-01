@@ -756,7 +756,6 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
 
                     optionContext.OptionValues.Add(isOn ? option.GetCanonicalName() : null);
                     option.Invoke(optionContext);
-                    option.WasSet = isOn;
                     continue;
                 }
 

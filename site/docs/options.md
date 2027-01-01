@@ -347,7 +347,7 @@ The environment variable name appears in help output:
 Rules:
 - The environment variable is only used when the option is **not** provided on the command line.
 - For value options, environment variable values go through the same parse pipeline as command-line values.
-- For flag options, accepted values are the same as on the command line. A `false` value calls only a `bool` callback, and the flag does not count as used for [constraints](validation.md#option-constraints).
+- For flag options, accepted values are the same as on the command line. A `false` value calls only a `bool` callback.
 - The `envVarDelimiter` parameter allows splitting a single environment variable value into multiple values (e.g. `PATH`-style lists).
 - Environment variable fallback is skipped when `--help` is requested.
 

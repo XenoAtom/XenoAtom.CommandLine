@@ -156,7 +156,7 @@ public abstract class Option : CommandNode, ICommandNodeDescriptor
             }
         }
 
-        WasSet = true;
+        WasSet = !IsTurnedOff(c);
         OnParseComplete(c);
         c.OptionName = null;
         c.Option = null;
@@ -183,7 +183,7 @@ public abstract class Option : CommandNode, ICommandNodeDescriptor
     /// <summary>
     /// Returns whether this option is a flag that is turned off, as with <c>--flag-</c> or <c>--flag=false</c>.
     /// </summary>
-    private protected bool IsTurnedOff(OptionContext c) => OptionValueType == OptionValueType.None && c.OptionValues.Count > 0 && c.OptionValues[0] is null;
+    private protected bool IsTurnedOff(OptionContext c) => OptionValueType == OptionValueType.None && c.OptionValues.Contains(null);
 
     internal void ResetParsingState()
     {

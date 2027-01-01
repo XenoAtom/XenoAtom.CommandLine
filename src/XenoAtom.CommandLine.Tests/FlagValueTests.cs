@@ -103,6 +103,60 @@ public class FlagValueTests
     }
 
     [TestMethod]
+    [DataRow("--metal --vulkan", true)]
+    [DataRow("--metal=false --vulkan", false)]
+    [DataRow("--metal- --vulkan", false)]
+    [DataRow("--metal --metal=false --vulkan", false)]
+    [DataRow("--metal=false --metal --vulkan", true)]
+    [DataRow("--sign", true)]
+    [DataRow("--sign --key", false)]
+    [DataRow("--sign --key=false", true)]
+    [DataRow("--sign=false", false)]
+    public void FlagTurnedOff_IsNotUsedForTheConstraints(string line, bool hasErrors)
+    {
+        var app = new CommandApp("test")
+        {
+            { "metal", "Metal", (bool _) => { } },
+            { "vulkan", "Vulkan", (bool _) => { } },
+            { "sign", "Sign", _ => { } },
+            { "key", "Key", _ => { } },
+            new MutuallyExclusiveConstraint("metal", "vulkan"),
+            new RequiresConstraint("sign", "key"),
+            (_, _) => ValueTask.FromResult(0)
+        };
+        Assert.AreEqual(hasErrors, app.Parse(line.Split(' ')).HasErrors);
+    }
+
+    [TestMethod]
+    public void FlagTurnedOffOnTheCommandLine_IgnoresTheEnvironment()
+    {
+        bool? color = null;
+        var app = new CommandApp("test", config: new CommandConfig { EnvironmentVariableResolver = _ => "true" })
+        {
+            { "color", "Color", (bool v) => color = v, "APP_COLOR" },
+            (_, _) => ValueTask.FromResult(0)
+        };
+        Assert.IsFalse(app.Parse(["--color=false"]).HasErrors);
+        Assert.IsFalse(color!.Value);
+    }
+
+    [TestMethod]
+    public void CustomFlagWithoutValues_IsInvoked()
+    {
+        var option = new CustomFlag();
+        var app = new CommandApp("test") { option, (_, _) => ValueTask.FromResult(0) };
+        Assert.IsFalse(app.Parse(["--custom"]).HasErrors);
+        Assert.AreEqual(1, option.Count);
+    }
+
+    private sealed class CustomFlag() : Option("custom", "Custom", 0)
+    {
+        public int Count { get; private set; }
+
+        protected override void OnParseComplete(OptionContext c) => Count++;
+    }
+
+    [TestMethod]
     public void BuiltInFlag_LastOneWins()
     {
         var app = new CommandApp("test") { new HelpOption(), (_, _) => ValueTask.FromResult(0) };

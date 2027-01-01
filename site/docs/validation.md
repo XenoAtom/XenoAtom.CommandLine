@@ -187,6 +187,8 @@ var app = new CommandApp("myexe")
 
 Constraints let you declare relationships between options. In collection initializer style, add constraint nodes directly in the command declaration. They are checked **after** all options are parsed (including environment variable fallbacks) and **before** the command action runs.
 
+A flag that is turned off, on the command line (`--json=false`) or by an environment variable, does not count as used.
+
 ### Mutually Exclusive Options
 
 Prevent two or more options from being used together:
