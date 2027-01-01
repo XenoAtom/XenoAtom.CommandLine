@@ -70,6 +70,8 @@ myexe: Missing required argument: <input>
 
 The `?` suffix makes the argument optional. Optional arguments must be the **last** declared argument.
 
+When it is missing, a callback for a string is called with `null`, and a callback for another type, such as `(int v) => ...`, is not called.
+
 ### List Arguments
 
 <!-- snippet: site_docs_arguments_md_004 -->

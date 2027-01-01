@@ -90,6 +90,19 @@ public class CommandArgumentTests
     }
 
     [TestMethod]
+    public void MissingOptionalArgument_CallsOnlyAStringCallback()
+    {
+        string? text = "unset";
+        int? number = 42;
+        var textApp = new CommandApp("app") { { "<a>?", "A", v => text = v, Validate.NonEmpty() }, (_, _) => ValueTask.FromResult(0) };
+        var numberApp = new CommandApp("app") { { "<a>?", "A", (int v) => number = v, Validate.Positive<int>() }, (_, _) => ValueTask.FromResult(0) };
+        Assert.IsFalse(textApp.Parse([]).HasErrors);
+        Assert.IsFalse(numberApp.Parse([]).HasErrors);
+        Assert.IsNull(text);
+        Assert.AreEqual(42, number);
+    }
+
+    [TestMethod]
     public void CommandArguments_OptionalMustBeLast()
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
