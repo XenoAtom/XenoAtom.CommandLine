@@ -151,6 +151,26 @@ var cmd = new Command("internal-debug", "Debug command") { Hidden = true };
 
 Hidden commands are still executable — they just don't appear in `--help`.
 
+### Commands and Arguments Together
+
+A command with sub-commands can also take [arguments](arguments.md) of its own:
+
+<!-- snippet: site_docs_commands_md_014 -->
+```cs
+var files = new List<string>();
+
+var app = new CommandApp("myexe")
+{
+    new CommandUsage(),
+    new Command("clean", "Removes the output") { (ctx, _) => ValueTask.FromResult(0) },
+    { "<files>*", "Files to build", files },
+    (ctx, _) => ValueTask.FromResult(0)
+};
+```
+<!-- endSnippet -->
+
+The first token selects a sub-command when it is the name of one. Otherwise it is an argument, and so are the tokens after it, except options: `myexe clean` runs the command, and `myexe a.txt clean` builds two files. A file named `clean` can be given as `./clean`.
+
 ## Actions
 
 Every `Command` (including `CommandApp`) can have a single action that runs after parsing. There are several callback signatures:
@@ -211,7 +231,7 @@ bool advanced = false;
 var app = new CommandApp("myexe")
 {
     "Options:",
-    { "advanced", "Activate advanced options", v => advanced = v is not null },
+    { "advanced", "Activate advanced options", (bool v) => advanced = v },
     new HelpOption(),
     new CommandGroup(() => advanced)
     {
@@ -246,6 +266,27 @@ Advanced Options:
 ```
 
 The conditional group affects both **visibility** (help output) and **availability** (parsing). When the group is inactive, its options and commands are not recognized — the parser reports them as unknown.
+
+### Sharing Options
+
+An `Option` belongs to one command. To declare the same options for several commands, create a group of them for each with a function:
+
+<!-- snippet: site_docs_commands_md_015 -->
+```cs
+string? server = null;
+
+var app = new CommandApp("myexe")
+{
+    new Command("push", "Sends the changes") { ServerOptions(), new HelpOption(), (ctx, _) => ValueTask.FromResult(0) },
+    new Command("pull", "Gets the changes") { ServerOptions(), new HelpOption(), (ctx, _) => ValueTask.FromResult(0) },
+};
+
+CommandGroup ServerOptions() => new()
+{
+    { "s|server=", "The {NAME} of the server", v => server = v },
+};
+```
+<!-- endSnippet -->
 
 ### Conditional Commands
 
@@ -336,7 +377,7 @@ Understanding the parsing flow helps debug complex scenarios:
 2. If help/version is requested for the current command, stop and render output.
 3. Apply environment-variable fallbacks for options not set on the command line.
 4. Run option constraint checks (mutually exclusive, requires).
-5. If sub-commands exist and the next token matches an active sub-command, dispatch to that sub-command and repeat.
+5. If the first remaining token matches an active sub-command, dispatch to that sub-command and repeat. Any other token is an error, unless the command declares arguments.
 6. Parse positional arguments (`CommandArgument`) for the resolved command.
 7. Invoke the command action and return its exit code.
 8. On error, the error is reported to `Error` and `RunAsync` returns `1`.

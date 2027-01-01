@@ -31,8 +31,8 @@ var commandApp = new CommandApp("myexe", config: new CommandConfig
     CreateBanner(),
     _,
     "Options:",
-    { "markup", "Render help/errors with terminal markup", v => showMarkup = v is not null },
-    { "visual", "Render help/errors with terminal visual output", v => showVisual = v is not null },
+    { "markup", "Render help/errors with terminal markup", (bool v) => showMarkup = v },
+    { "visual", "Render help/errors with terminal visual output", (bool v) => showVisual = v },
     { "D:", "Defines a {0:name} and optional {1:value}", (key, value) =>
         {
             if (key is null) throw new CommandOptionException("The key is mandatory for a define", "D");

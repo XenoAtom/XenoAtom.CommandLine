@@ -138,12 +138,12 @@ var app = new CommandApp("myexe")
     new HelpOption(),
     "Arguments:",
     { "<input>", "Input file", v => input = v },
-    { "<output>?", "Output file (optional)", v => output = v },
+    { "<output>", "Output file", v => output = v },
     { "<extra>*", "Additional files", extraFiles },
     (ctx, _) =>
     {
         ctx.Out.WriteLine($"Input: {input}");
-        ctx.Out.WriteLine($"Output: {output ?? "(none)"}");
+        ctx.Out.WriteLine($"Output: {output}");
         foreach (var f in extraFiles)
             ctx.Out.WriteLine($"Extra: {f}");
         return ValueTask.FromResult(0);
@@ -155,13 +155,13 @@ var app = new CommandApp("myexe")
 Running `myexe --help`:
 
 ```
-Usage: myexe [options] <input> [<output>] <extra>*
+Usage: myexe [options] <input> <output> <extra>*
 
   -h, -?, --help             Show this message and exit
 
 Arguments:
   <input>                    Input file
-  <output>?                  Output file (optional)
+  <output>                   Output file
   <extra>*                   Additional files
 ```
 
@@ -182,7 +182,7 @@ Arguments also support validation (see [Validation & Constraints](validation.md)
 
 <!-- snippet: site_docs_arguments_md_011 -->
 ```cs
-{ "<input>", "Input {FILE}", v => input = v, Validate.FileExists(), false }
+{ "<input>", "Input {FILE}", v => input = v, Validate.FileExists() }
 ```
 <!-- endSnippet -->
 

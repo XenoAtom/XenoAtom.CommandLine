@@ -16,6 +16,7 @@
   - **Prefixes:** `-`, `--`, `/` (e.g. `-v`, `--verbose`, `/v`)
   - **Aliases:** `-v`, `--verbose`
   - **Bundled short options:** `-abc` == `-a -b -c` (tar/POSIX style)
+  - **Flags:** `--verbose`, or explicitly `--verbose=true` / `--verbose=false` (also `--verbose+` / `--verbose-`)
   - **Values:** required `=` / optional `:` (e.g. `-o`, `-oVALUE`, `-o:VALUE`, `-o=VALUE`)
   - **Multiple values:** `-i foo -i bar`
   - **Key/value pairs:** `-DMACRO=VALUE`
@@ -33,7 +34,7 @@
   - Use `--` to pass values starting with `-` (e.g. `myexe -- -5`); `/mnt/home` is treated as a positional value (not an option)
 - **Response files:** `@file.txt` (supports quotes, `#` comments, and basic escaping on non-Windows)
 - **Conditional groups:** declare commands/options that are only active when a condition is met
-- **Shell completions:** bash/zsh/fish/PowerShell via `CompletionCommands`, token protocol, optional value completions (`ValueCompleter`)
+- **Shell completions:** bash/zsh/fish/PowerShell via `CompletionCommands`, token protocol, values of enums and `Validate.OneOf` completed automatically, others with `ValueCompleter`
 
 ![Terminal UI help output](https://raw.githubusercontent.com/XenoAtom/XenoAtom.CommandLine/main/site/img/xenoatom-commandline-show.gif)
 

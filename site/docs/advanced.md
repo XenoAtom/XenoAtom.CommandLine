@@ -64,6 +64,38 @@ var result = app.Parse(["--name", "Alice", "--port", "8080"]);
 - Sequential invocations on the same graph are supported.
 - Create separate command graph instances if you need true parallel invocations.
 
+### Testing Options
+
+Keep the options in an object that declares its own command line. The callbacks fill it during parsing, so a test reads the values from it:
+
+<!-- snippet: site_docs_advanced_md_013 -->
+```cs
+var options = new ServerOptions();
+var result = options.CreateCommandApp(() => 0).Parse(["--port=8080", "--verbose"]);
+
+// result.HasErrors → false
+// options.Port     → 8080
+// options.Verbose  → true
+
+public sealed class ServerOptions
+{
+    public int Port { get; set; } = 80;
+
+    public bool Verbose { get; set; }
+
+    public CommandApp CreateCommandApp(Func<int> run) => new("server")
+    {
+        { "p|port=", "Server {PORT}", (int v) => Port = v, Validate.Range(1, 65535) },
+        { "v|verbose", "Enable verbose output", (bool v) => Verbose = v },
+        new HelpOption(),
+        (ctx, _) => ValueTask.FromResult(run())
+    };
+}
+```
+<!-- endSnippet -->
+
+To test the action too, call `RunAsync` with a `CommandRunConfig` whose `Out` and `Error` are a `StringWriter`.
+
 ### Testing Sub-Commands
 
 <!-- snippet: site_docs_advanced_md_002 -->
@@ -136,7 +168,7 @@ var commandCandidates = app.GetCompletionsForTokens(["myexe", "buil"], tokenInde
 
 ### Value Completions
 
-Provide completion candidates for option and argument values:
+The values of an [`EnumWrapper<T>`](options.md#enum-options) and of [`Validate.OneOf`](validation.md#a-fixed-list-of-values) are offered automatically. Provide the candidates of other options and arguments, or replace the automatic ones, with a `ValueCompleter`:
 
 <!-- snippet: site_docs_advanced_md_005 -->
 ```cs
@@ -350,7 +382,8 @@ enum Color { Red, Green, Blue }
 
 `EnumWrapper<T>`:
 - Implements `ISpanParsable<T>` for seamless integration with the option parser.
-- Provides case-insensitive parsing.
+- Provides case-insensitive parsing of the items of the enum, and of comma-separated lists for a `[Flags]` enum.
+- Names the possible values in the error of a wrong value, and offers them in shell completions.
 - Has a static `Names` property returning a comma-separated list of valid values.
 - Supports implicit conversion to and from the wrapped enum type.
 

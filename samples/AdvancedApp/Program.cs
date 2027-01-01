@@ -41,8 +41,8 @@ var app = new CommandApp("multi", config: new CommandConfig
     new CompletionCommands(), // Add completion commands
     _,
     "Options:",
-    { "markup", "Render help/errors with terminal markup", v => showMarkup = v is not null },
-    { "visual", "Render help/errors with terminal visual output", v => showVisual = v is not null },
+    { "markup", "Render help/errors with terminal markup", (bool v) => showMarkup = v },
+    { "visual", "Render help/errors with terminal visual output", (bool v) => showVisual = v },
     // gcc-like options
     { "D:", "Add a marco {0:NAME} and optional {1:VALUE}", (k, v) =>
         {
@@ -53,10 +53,10 @@ var app = new CommandApp("multi", config: new CommandConfig
 
     // tar-like options
     { "f=", "The input {FILE}", files },
-    { "x", "Extract the file", v => extract = v != null },
-    { "c", "Create the file", v => create = v != null },
-    { "t", "List the file", v => list = v != null },
-    { "a|advanced", "Show advanced options", v => showAdvanced = v != null },
+    { "x", "Extract the file", (bool v) => extract = v },
+    { "c", "Create the file", (bool v) => create = v },
+    { "t", "List the file", (bool v) => list = v },
+    { "a|advanced", "Show advanced options", (bool v) => showAdvanced = v },
     // others
     new HelpOption(),
     new VersionOption("1.2.3"),
@@ -65,8 +65,8 @@ var app = new CommandApp("multi", config: new CommandConfig
     {
         _,
         "Advanced Options:",
-        { "special1", "This is a special option 1", v => special1 = v != null },
-        { "special2", "This is a special option 2",  v => special2 = v != null },
+        { "special1", "This is a special option 1", (bool v) => special1 = v },
+        { "special2", "This is a special option 2", (bool v) => special2 = v },
     },
     _,
     "Available commands:",

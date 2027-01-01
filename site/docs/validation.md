@@ -20,8 +20,8 @@ var app = new CommandApp("myexe")
 {
     { "p|port=", "Server {PORT}", (int v) => port = v, Validate.Range(1, 65535) },
     { "e|email=", "Contact {EMAIL}", v => email = v,
-        Validate.That<string>(v => v.Contains('@'), "The value must be a valid email address."), false },
-    { "<input>", "Input {FILE}", v => input = v, Validate.FileExists(), false },
+        Validate.That<string>(v => v.Contains('@'), "The value must be a valid email address.") },
+    { "<input>", "Input {FILE}", v => input = v, Validate.FileExists() },
     (ctx, _) => ValueTask.FromResult(0)
 };
 ```
@@ -67,9 +67,28 @@ XenoAtom.CommandLine includes a comprehensive set of validators in the `Validate
 
 <!-- snippet: site_docs_validation_md_003 -->
 ```cs
-{ "n|name=", "Name", v => name = v, Validate.NonEmpty(), false }
-{ "e|email=", "Email", v => email = v, Validate.Matches(@"^[^@]+@[^@]+$", "Must be a valid email."), false }
-{ "l|level=", "Level", v => level = v, Validate.OneOf("debug", "info", "warn", "error"), false }
+{ "n|name=", "Name", v => name = v, Validate.NonEmpty() }
+{ "e|email=", "Email", v => email = v, Validate.Matches(@"^[^@]+@[^@]+$", "Must be a valid email.") }
+{ "l|level=", "Level", v => level = v, Validate.OneOf("debug", "info", "warn", "error") }
+```
+<!-- endSnippet -->
+
+### A Fixed List of Values
+
+With `Validate.OneOf` as the validator of an option or argument, the error of a wrong value lists the possible values, and [shell completions](advanced.md#shell-completions) offer them. Strings are compared exactly.
+
+For an enum, [`EnumWrapper<T>`](options.md#enum-options) already does both for all its names. Add `Validate.OneOf` only to allow fewer of them:
+
+<!-- snippet: site_docs_validation_md_013 -->
+```cs
+var log = LogFormat.Text;
+var app = new CommandApp("myexe")
+{
+    { "log=", "The {FORMAT} of the log (Text, Json)", (EnumWrapper<LogFormat> v) => log = v,
+        Validate.OneOf<EnumWrapper<LogFormat>>(LogFormat.Text, LogFormat.Json) },
+};
+
+enum LogFormat { None, Text, Json }
 ```
 <!-- endSnippet -->
 
@@ -84,8 +103,8 @@ XenoAtom.CommandLine includes a comprehensive set of validators in the `Validate
 
 <!-- snippet: site_docs_validation_md_004 -->
 ```cs
-{ "<input>", "Input file", v => input = v, Validate.FileExists(), false }
-{ "o|output-dir=", "Output dir", v => dir = v, Validate.DirectoryExists(), false }
+{ "<input>", "Input file", v => input = v, Validate.FileExists() }
+{ "o|output-dir=", "Output dir", v => dir = v, Validate.DirectoryExists() }
 ```
 <!-- endSnippet -->
 
@@ -118,6 +137,51 @@ Use `Validate.Chain(...)` to combine multiple validators. The first failure wins
 }
 ```
 <!-- endSnippet -->
+
+## Errors of Your Own
+
+Throw a `CommandOptionException` or a `CommandException` to report an error like the built-in ones: the message and the `--help` hint are written to the error output, and the exit code is `1`.
+
+When a value must be looked up, do it once, in the callback, instead of a validator that searches it first:
+
+<!-- snippet: site_docs_validation_md_014 -->
+```cs
+var pages = new Dictionary<string, Uri> { ["home"] = new("https://example.com/") };
+Uri? page = null;
+
+var app = new CommandApp("myexe")
+{
+    { "page=", "The {PAGE} to open", v => page = pages.GetValueOrDefault(v!)
+        ?? throw new CommandOptionException($"There is no page `{v}`.", "page") },
+};
+```
+<!-- endSnippet -->
+
+Check required options, and rules that involve arguments, at the start of the action:
+
+<!-- snippet: site_docs_validation_md_015 -->
+```cs
+string? output = null;
+bool dryRun = false;
+var files = new List<string>();
+
+var app = new CommandApp("myexe")
+{
+    { "o|output=", "The output {FOLDER}", v => output = v },
+    { "dry-run", "Only show what would be done", (bool v) => dryRun = v },
+    { "<files>*", "Input files", files },
+    (ctx, _) =>
+    {
+        if (output is null && !dryRun) throw new CommandOptionException("The option `--output` is required.", "output");
+        if (dryRun && files.Count == 0) throw new CommandException("`--dry-run` needs at least one file.");
+
+        return ValueTask.FromResult(0);
+    }
+};
+```
+<!-- endSnippet -->
+
+> **Note:** `CommandApp.Parse(...)` does not run the action, so it does not report these last errors.
 
 ## Option Constraints
 

@@ -81,7 +81,7 @@ var app = new CommandApp("greet")
     new CommandUsage(),
     { "n|name=", "Your {NAME}", v => name = v },
     { "a|age=", "Your {AGE}", (int v) => age = v },
-    { "v|verbose", "Enable verbose output", v => verbose = v is not null },
+    { "v|verbose", "Enable verbose output", (bool v) => verbose = v },
     new HelpOption(),
     (ctx, _) =>
     {

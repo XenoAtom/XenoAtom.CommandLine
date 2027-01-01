@@ -42,7 +42,7 @@ The suffix only needs to appear on one alias, but if it appears on multiple alia
 {.table}
 | Prototype | Type | Command-line examples | Notes |
 |---|---|---|---|
-| `"v\|verbose"` | Flag | `-v`, `--verbose`, `/v` | `+`/`-` suffix to explicitly enable/disable |
+| `"v\|verbose"` | Flag | `-v`, `--verbose`, `/v` | `+`/`-` suffix or `=true`/`=false` to explicitly enable/disable |
 | `"n\|name="` | Required value | `--name John`, `--name=John`, `-nJohn` | Next token consumed as value |
 | `"o:"` | Optional value | `-o`, `-oVALUE`, `-o:VALUE` | Must be inline; `-o VALUE` does **not** attach `VALUE` |
 | `"D:"` (2 values) | Key/value pair | `-DKEY`, `-DKEY=VALUE` | Second value optional with `:` |
@@ -64,29 +64,33 @@ All options can be invoked with any of the three prefixes:
 
 ## Flag (Boolean) Options
 
-A flag option has no `=` or `:` in its prototype. It receives a non-null value when present:
+A flag option has no `=` or `:` in its prototype. Declare its callback with a `bool`:
 
 <!-- snippet: site_docs_options_md_002 -->
 ```cs
 bool verbose = false;
 var app = new CommandApp("myexe")
 {
-    { "v|verbose", "Enable verbose output", v => verbose = v is not null },
+    { "v|verbose", "Enable verbose output", (bool v) => verbose = v },
 };
 ```
 <!-- endSnippet -->
 
-You can explicitly enable or disable a flag with `+` and `-`:
+It can be turned on or off explicitly, for example to overrule what a script passes:
 
 <!-- snippet: site_docs_options_md_003 -->
 ```cs
-await app.RunAsync(["-v"]);   // verbose == true
-await app.RunAsync(["-v+"]);  // verbose == true
-await app.RunAsync(["-v-"]);  // verbose == false
+await app.RunAsync(["-v"]);               // verbose == true
+await app.RunAsync(["--verbose+"]);       // verbose == true
+await app.RunAsync(["--verbose=true"]);   // verbose == true
+await app.RunAsync(["--verbose-"]);       // verbose == false
+await app.RunAsync(["--verbose=false"]);  // verbose == false
 ```
 <!-- endSnippet -->
 
-Any other value is an error: `--verbose=false` does not turn the flag on.
+The accepted values are `true`/`false`, `1`/`0` and `yes`/`no` (case-insensitive). Any other value is an error.
+
+A callback without a type gets a string, which is `null` when the flag is turned off. Test it, as in `v => verbose = v is not null`: a callback such as `_ => verbose = true` turns the flag on even for `--verbose=false`.
 
 ## Required Value Options
 
@@ -231,6 +235,15 @@ enum Color { Red, Green, Blue }
 
 `EnumWrapper<T>` implements `ISpanParsable<T>` and provides case-insensitive parsing. The `.Names` property returns a comma-separated list of valid values for use in descriptions.
 
+Only the items of the enum are accepted, by name or by number. An enum with `[Flags]` also accepts several names, separated by commas. The error of any other value lists the names:
+
+```
+myexe: Invalid value for option `--color`: The value must be one of: Red, Green, Blue.
+Use `myexe --help` for usage.
+```
+
+[Shell completions](advanced.md#shell-completions) offer the names. To allow only some of them, see [`Validate.OneOf`](validation.md#a-fixed-list-of-values).
+
 ## Option Bundling
 
 Single-character options can be bundled with the `-` prefix (POSIX/tar style):
@@ -240,9 +253,9 @@ Single-character options can be bundled with the `-` prefix (POSIX/tar style):
 bool a = false, b = false, c = false;
 var app = new CommandApp("myexe")
 {
-    { "a", "Flag A", v => a = v is not null },
-    { "b", "Flag B", v => b = v is not null },
-    { "c", "Flag C", v => c = v is not null },
+    { "a", "Flag A", (bool v) => a = v },
+    { "b", "Flag B", (bool v) => b = v },
+    { "c", "Flag C", (bool v) => c = v },
 };
 
 await app.RunAsync(["-abc"]); // a == true, b == true, c == true
@@ -334,7 +347,7 @@ The environment variable name appears in help output:
 Rules:
 - The environment variable is only used when the option is **not** provided on the command line.
 - For value options, environment variable values go through the same parse pipeline as command-line values.
-- For flag options, accepted values are `true`/`false`, `1`/`0`, `yes`/`no` (case-insensitive).
+- For flag options, accepted values are the same as on the command line. A `false` value calls only a `bool` callback, and the flag does not count as used for [constraints](validation.md#option-constraints).
 - The `envVarDelimiter` parameter allows splitting a single environment variable value into multiple values (e.g. `PATH`-style lists).
 - Environment variable fallback is skipped when `--help` is requested.
 

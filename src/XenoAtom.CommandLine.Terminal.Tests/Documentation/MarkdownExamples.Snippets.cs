@@ -272,6 +272,31 @@ var app = new CommandApp("myexe")
 enum Color { Red, Green, Blue }
 // end-snippet
 
+// Source: site\docs\advanced.md
+// begin-snippet: site_docs_advanced_md_013
+var options = new ServerOptions();
+var result = options.CreateCommandApp(() => 0).Parse(["--port=8080", "--verbose"]);
+
+// result.HasErrors → false
+// options.Port     → 8080
+// options.Verbose  → true
+
+public sealed class ServerOptions
+{
+    public int Port { get; set; } = 80;
+
+    public bool Verbose { get; set; }
+
+    public CommandApp CreateCommandApp(Func<int> run) => new("server")
+    {
+        { "p|port=", "Server {PORT}", (int v) => Port = v, Validate.Range(1, 65535) },
+        { "v|verbose", "Enable verbose output", (bool v) => Verbose = v },
+        new HelpOption(),
+        (ctx, _) => ValueTask.FromResult(run())
+    };
+}
+// end-snippet
+
 // Source: site\docs\arguments.md
 // begin-snippet: site_docs_arguments_md_001
 string? input = null;
@@ -345,12 +370,12 @@ var app = new CommandApp("myexe")
     new HelpOption(),
     "Arguments:",
     { "<input>", "Input file", v => input = v },
-    { "<output>?", "Output file (optional)", v => output = v },
+    { "<output>", "Output file", v => output = v },
     { "<extra>*", "Additional files", extraFiles },
     (ctx, _) =>
     {
         ctx.Out.WriteLine($"Input: {input}");
-        ctx.Out.WriteLine($"Output: {output ?? "(none)"}");
+        ctx.Out.WriteLine($"Output: {output}");
         foreach (var f in extraFiles)
             ctx.Out.WriteLine($"Extra: {f}");
         return ValueTask.FromResult(0);
@@ -366,7 +391,7 @@ int count = 0;
 
 // Source: site\docs\arguments.md
 // begin-snippet: site_docs_arguments_md_011
-{ "<input>", "Input {FILE}", v => input = v, Validate.FileExists(), false }
+{ "<input>", "Input {FILE}", v => input = v, Validate.FileExists() }
 // end-snippet
 
 // Source: site\docs\arguments.md
@@ -469,6 +494,19 @@ var cmd = new Command("internal-debug", "Debug command") { Hidden = true };
 // end-snippet
 
 // Source: site\docs\commands.md
+// begin-snippet: site_docs_commands_md_014
+var files = new List<string>();
+
+var app = new CommandApp("myexe")
+{
+    new CommandUsage(),
+    new Command("clean", "Removes the output") { (ctx, _) => ValueTask.FromResult(0) },
+    { "<files>*", "Files to build", files },
+    (ctx, _) => ValueTask.FromResult(0)
+};
+// end-snippet
+
+// Source: site\docs\commands.md
 // begin-snippet: site_docs_commands_md_005
 (ctx, _) =>
 {
@@ -503,7 +541,7 @@ bool advanced = false;
 var app = new CommandApp("myexe")
 {
     "Options:",
-    { "advanced", "Activate advanced options", v => advanced = v is not null },
+    { "advanced", "Activate advanced options", (bool v) => advanced = v },
     new HelpOption(),
     new CommandGroup(() => advanced)
     {
@@ -526,6 +564,22 @@ new CommandGroup(() => advanced)
         (ctx, _) => ValueTask.FromResult(0)
     },
 }
+// end-snippet
+
+// Source: site\docs\commands.md
+// begin-snippet: site_docs_commands_md_015
+string? server = null;
+
+var app = new CommandApp("myexe")
+{
+    new Command("push", "Sends the changes") { ServerOptions(), new HelpOption(), (ctx, _) => ValueTask.FromResult(0) },
+    new Command("pull", "Gets the changes") { ServerOptions(), new HelpOption(), (ctx, _) => ValueTask.FromResult(0) },
+};
+
+CommandGroup ServerOptions() => new()
+{
+    { "s|server=", "The {NAME} of the server", v => server = v },
+};
 // end-snippet
 
 // Source: site\docs\commands.md
@@ -596,7 +650,7 @@ var app = new CommandApp("greet")
     new CommandUsage(),
     { "n|name=", "Your {NAME}", v => name = v },
     { "a|age=", "Your {AGE}", (int v) => age = v },
-    { "v|verbose", "Enable verbose output", v => verbose = v is not null },
+    { "v|verbose", "Enable verbose output", (bool v) => verbose = v },
     new HelpOption(),
     (ctx, _) =>
     {
@@ -951,15 +1005,17 @@ app.Add("o|output=", "The target output {FILE}", v => target = v);
 bool verbose = false;
 var app = new CommandApp("myexe")
 {
-    { "v|verbose", "Enable verbose output", v => verbose = v is not null },
+    { "v|verbose", "Enable verbose output", (bool v) => verbose = v },
 };
 // end-snippet
 
 // Source: site\docs\options.md
 // begin-snippet: site_docs_options_md_003
-await app.RunAsync(["-v"]);   // verbose == true
-await app.RunAsync(["-v+"]);  // verbose == true
-await app.RunAsync(["-v-"]);  // verbose == false
+await app.RunAsync(["-v"]);               // verbose == true
+await app.RunAsync(["--verbose+"]);       // verbose == true
+await app.RunAsync(["--verbose=true"]);   // verbose == true
+await app.RunAsync(["--verbose-"]);       // verbose == false
+await app.RunAsync(["--verbose=false"]);  // verbose == false
 // end-snippet
 
 // Source: site\docs\options.md
@@ -1039,9 +1095,9 @@ enum Color { Red, Green, Blue }
 bool a = false, b = false, c = false;
 var app = new CommandApp("myexe")
 {
-    { "a", "Flag A", v => a = v is not null },
-    { "b", "Flag B", v => b = v is not null },
-    { "c", "Flag C", v => c = v is not null },
+    { "a", "Flag A", (bool v) => a = v },
+    { "b", "Flag B", (bool v) => b = v },
+    { "c", "Flag C", (bool v) => c = v },
 };
 
 await app.RunAsync(["-abc"]); // a == true, b == true, c == true
@@ -1115,8 +1171,8 @@ var app = new CommandApp("myexe")
 {
     { "p|port=", "Server {PORT}", (int v) => port = v, Validate.Range(1, 65535) },
     { "e|email=", "Contact {EMAIL}", v => email = v,
-        Validate.That<string>(v => v.Contains('@'), "The value must be a valid email address."), false },
-    { "<input>", "Input {FILE}", v => input = v, Validate.FileExists(), false },
+        Validate.That<string>(v => v.Contains('@'), "The value must be a valid email address.") },
+    { "<input>", "Input {FILE}", v => input = v, Validate.FileExists() },
     (ctx, _) => ValueTask.FromResult(0)
 };
 // end-snippet
@@ -1130,15 +1186,27 @@ var app = new CommandApp("myexe")
 
 // Source: site\docs\validation.md
 // begin-snippet: site_docs_validation_md_003
-{ "n|name=", "Name", v => name = v, Validate.NonEmpty(), false }
-{ "e|email=", "Email", v => email = v, Validate.Matches(@"^[^@]+@[^@]+$", "Must be a valid email."), false }
-{ "l|level=", "Level", v => level = v, Validate.OneOf("debug", "info", "warn", "error"), false }
+{ "n|name=", "Name", v => name = v, Validate.NonEmpty() }
+{ "e|email=", "Email", v => email = v, Validate.Matches(@"^[^@]+@[^@]+$", "Must be a valid email.") }
+{ "l|level=", "Level", v => level = v, Validate.OneOf("debug", "info", "warn", "error") }
+// end-snippet
+
+// Source: site\docs\validation.md
+// begin-snippet: site_docs_validation_md_013
+var log = LogFormat.Text;
+var app = new CommandApp("myexe")
+{
+    { "log=", "The {FORMAT} of the log (Text, Json)", (EnumWrapper<LogFormat> v) => log = v,
+        Validate.OneOf<EnumWrapper<LogFormat>>(LogFormat.Text, LogFormat.Json) },
+};
+
+enum LogFormat { None, Text, Json }
 // end-snippet
 
 // Source: site\docs\validation.md
 // begin-snippet: site_docs_validation_md_004
-{ "<input>", "Input file", v => input = v, Validate.FileExists(), false }
-{ "o|output-dir=", "Output dir", v => dir = v, Validate.DirectoryExists(), false }
+{ "<input>", "Input file", v => input = v, Validate.FileExists() }
+{ "o|output-dir=", "Output dir", v => dir = v, Validate.DirectoryExists() }
 // end-snippet
 
 // Source: site\docs\validation.md
@@ -1218,6 +1286,39 @@ app.AddMutuallyExclusive("json", "xml");
 app.AddMutuallyExclusive("verbose", "quiet");
 app.AddRequires("password", "user");
 app.AddRequires("tls-cert", "tls-key");
+// end-snippet
+
+// Source: site\docs\validation.md
+// begin-snippet: site_docs_validation_md_014
+var pages = new Dictionary<string, Uri> { ["home"] = new("https://example.com/") };
+Uri? page = null;
+
+var app = new CommandApp("myexe")
+{
+    { "page=", "The {PAGE} to open", v => page = pages.GetValueOrDefault(v!)
+        ?? throw new CommandOptionException($"There is no page `{v}`.", "page") },
+};
+// end-snippet
+
+// Source: site\docs\validation.md
+// begin-snippet: site_docs_validation_md_015
+string? output = null;
+bool dryRun = false;
+var files = new List<string>();
+
+var app = new CommandApp("myexe")
+{
+    { "o|output=", "The output {FOLDER}", v => output = v },
+    { "dry-run", "Only show what would be done", (bool v) => dryRun = v },
+    { "<files>*", "Input files", files },
+    (ctx, _) =>
+    {
+        if (output is null && !dryRun) throw new CommandOptionException("The option `--output` is required.", "output");
+        if (dryRun && files.Count == 0) throw new CommandException("`--dry-run` needs at least one file.");
+
+        return ValueTask.FromResult(0);
+    }
+};
 // end-snippet
 
 #endif
