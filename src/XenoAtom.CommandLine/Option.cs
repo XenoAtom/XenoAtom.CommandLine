@@ -175,6 +175,16 @@ public abstract class Option : CommandNode, ICommandNodeDescriptor
     /// <param name="c">The parsing context.</param>
     protected abstract void OnParseComplete(OptionContext c);
 
+    /// <summary>
+    /// Gets a value indicating whether the action of this flag gets a boolean, and so can be told that the flag is off.
+    /// </summary>
+    internal virtual bool IsBooleanFlag => false;
+
+    /// <summary>
+    /// Returns whether this option is a flag that is turned off, as with <c>--flag-</c> or <c>--flag=false</c>.
+    /// </summary>
+    private protected bool IsTurnedOff(OptionContext c) => OptionValueType == OptionValueType.None && c.OptionValues.Count > 0 && c.OptionValues[0] is null;
+
     internal void ResetParsingState()
     {
         WasSetOnCommandLine = false;
@@ -189,7 +199,9 @@ public abstract class Option : CommandNode, ICommandNodeDescriptor
     /// <param name="c">The parsing context.</param>
     /// <returns>The parsed value</returns>
     /// <exception cref="CommandOptionException">If an exception occured while parsing.</exception>
-    protected static T Parse<T>(string? value, OptionContext c) where T : ISpanParsable<T>
+    protected static T Parse<T>(string? value, OptionContext c) where T : ISpanParsable<T> => Parse<T>(value, c, choices: null);
+
+    private protected static T Parse<T>(string? value, OptionContext c, IValueChoices? choices) where T : ISpanParsable<T>
     {
         if (typeof(T) == typeof(string))
             return (T)(object)(value ?? string.Empty);
@@ -204,22 +216,7 @@ public abstract class Option : CommandNode, ICommandNodeDescriptor
         }
         catch (Exception e)
         {
-            var args = new object[] { c.OptionName! };
-            CommandTokenSpan? tokenSpan = null;
-            if (c.OptionIndex >= 0)
-            {
-                tokenSpan = new CommandTokenSpan(c.OptionIndex, 0, Math.Max(1, value?.Length ?? 0));
-            }
-
-            throw new CommandOptionException(string.Format(c.Command.Config.Localizer($"{e.Message} for option `{{0}}`"), args), c.OptionName!, e)
-            {
-                Diagnostic = new CommandDiagnostic(
-                    c.DiagnosticSource,
-                    c.DiagnosticSourceName,
-                    c.Option,
-                    c.CommandRunContext.InvocationTokens,
-                    tokenSpan)
-            };
+            throw c.CreateInvalidValueException(choices?.Error ?? e.Message, value, e);
         }
 
         return result;

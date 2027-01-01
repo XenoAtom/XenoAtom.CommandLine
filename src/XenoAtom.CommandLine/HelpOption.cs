@@ -12,6 +12,6 @@ public class HelpOption(string prototype = "h|?|help", string help = "Show this 
     /// <inheritdoc />
     protected override void OnParseComplete(OptionContext c)
     {
-        c.CommandRunContext.ShouldShowHelp = true;
+        c.CommandRunContext.ShouldShowHelp = !IsTurnedOff(c);
     }
 }

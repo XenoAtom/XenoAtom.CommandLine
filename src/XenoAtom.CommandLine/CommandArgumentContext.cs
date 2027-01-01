@@ -48,5 +48,22 @@ public class CommandArgumentContext
     /// Gets the command run context.
     /// </summary>
     public CommandRunContext CommandRunContext { get; }
+
+    internal CommandArgumentException CreateInvalidValueException(string error, Exception? innerException = null)
+    {
+        var argumentDisplayName = Argument?.GetDisplayName() ?? "argument";
+        var message = Command.Config.Localizer($"Invalid value for argument `{argumentDisplayName}`: {error}");
+
+        CommandTokenSpan? span = null;
+        if (ArgumentIndex >= 0)
+        {
+            span = new CommandTokenSpan(ArgumentIndex, 0, Math.Max(1, ArgumentValue?.Length ?? 0));
+        }
+
+        var diagnostic = new CommandDiagnostic(CommandDiagnosticSource.CommandLine, null, Argument, CommandRunContext.InvocationTokens, span);
+        return innerException is null
+            ? new CommandArgumentException(message, argumentDisplayName) { Diagnostic = diagnostic }
+            : new CommandArgumentException(message, Argument?.Prototype ?? argumentDisplayName, innerException) { Diagnostic = diagnostic };
+    }
 }
 

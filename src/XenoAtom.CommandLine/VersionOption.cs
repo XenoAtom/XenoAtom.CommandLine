@@ -22,6 +22,11 @@ public class VersionOption(string? version = null, string prototype = "v|version
     /// <inheritdoc />
     protected override void OnParseComplete(OptionContext c)
     {
+        if (IsTurnedOff(c))
+        {
+            return;
+        }
+
         var commandContext = c.CommandRunContext;
         commandContext.ShouldRunAfterParsingOptions = false;
         commandContext.VersionRequested = true;

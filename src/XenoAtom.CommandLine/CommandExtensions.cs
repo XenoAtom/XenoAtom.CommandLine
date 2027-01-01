@@ -236,6 +236,24 @@ public static class CommandExtensions
     /// <param name="description">The help description.</param>
     /// <param name="action">The associated action.</param>
     /// <param name="validate">The optional validator.</param>
+    /// <returns>The command container.</returns>
+    /// <exception cref="ArgumentException">The prototype is not valid, or is the one of the remainder argument.</exception>
+    public static TCommand Add<TCommand>(this TCommand command, string prototype, string? description, Action<string?> action, OptionValidator<string>? validate)
+        where TCommand : CommandContainer
+    {
+        // Without this overload, a call with these arguments is ambiguous: the overload below and the one for an Action<T> both have optional parameters.
+        return Add(command, prototype, description, action, validate, envVar: null, envVarDelimiter: null, hidden: false);
+    }
+
+    /// <summary>
+    /// Adds an option or argument with validation.
+    /// </summary>
+    /// <typeparam name="TCommand">Type of the command container.</typeparam>
+    /// <param name="command">The command to add the option or argument to.</param>
+    /// <param name="prototype">The prototype of the option or argument.</param>
+    /// <param name="description">The help description.</param>
+    /// <param name="action">The associated action.</param>
+    /// <param name="validate">The optional validator.</param>
     /// <param name="envVar">The optional environment variable fallback (options only).</param>
     /// <param name="envVarDelimiter">Optional delimiter used to split multiple fallback values.</param>
     /// <param name="hidden">A boolean indicating if this option or argument is hidden from help.</param>
@@ -812,6 +830,7 @@ public static class CommandExtensions
     {
         private readonly Action<T> _action;
         private readonly OptionValidator<T>? _validate;
+        private readonly IValueChoices? _choices;
 
         public ActionOption(string prototype, string? description, Action<T> action, OptionValidator<T>? validate = null, bool hidden = false)
             : base(prototype, description, 1, hidden)
@@ -819,19 +838,23 @@ public static class CommandExtensions
             ArgumentNullException.ThrowIfNull(action);
             _action = action;
             _validate = validate;
+            _choices = IValueChoices.Find(validate);
+            ValueCompleter = IValueChoices.CreateCompleter(_choices);
         }
+
+        internal override bool IsBooleanFlag => typeof(T) == typeof(bool) && OptionValueType == OptionValueType.None;
 
         protected override void OnParseComplete(OptionContext c)
         {
             var rawValue = c.OptionValues[0];
-            var parsedValue = Parse<T>(rawValue, c);
+            var parsedValue = IsBooleanFlag ? (T)(object)!IsTurnedOff(c) : Parse<T>(rawValue, c, _choices);
 
-            if (_validate is not null && rawValue is not null)
+            if (_validate is not null && (rawValue is not null || IsBooleanFlag))
             {
                 var validationError = _validate(parsedValue);
                 if (validationError is not null)
                 {
-                    throw CreateOptionValidationException(c, validationError);
+                    throw c.CreateInvalidValueException(validationError, rawValue);
                 }
             }
 
@@ -869,6 +892,7 @@ public static class CommandExtensions
             ArgumentNullException.ThrowIfNull(action);
             this._action = action;
             _validate = validate;
+            ValueCompleter = IValueChoices.CreateCompleter(IValueChoices.Find(validate));
         }
 
         protected override void OnParseComplete(OptionContext c)
@@ -878,7 +902,7 @@ public static class CommandExtensions
                 var validationError = _validate(c.OptionValues[0]!);
                 if (validationError is not null)
                 {
-                    throw CreateOptionValidationException(c, validationError);
+                    throw c.CreateInvalidValueException(validationError, c.OptionValues[0]);
                 }
             }
 
@@ -901,6 +925,7 @@ public static class CommandExtensions
             ArgumentNullException.ThrowIfNull(action);
             _action = action;
             _validate = validate;
+            ValueCompleter = IValueChoices.CreateCompleter(IValueChoices.Find(validate));
         }
 
         protected override void OnParseComplete(CommandArgumentContext c)
@@ -910,7 +935,7 @@ public static class CommandExtensions
                 var validationError = _validate(c.ArgumentValue);
                 if (validationError is not null)
                 {
-                    throw CreateArgumentValidationException(c, validationError);
+                    throw c.CreateInvalidValueException(validationError);
                 }
             }
 
@@ -923,6 +948,7 @@ public static class CommandExtensions
     {
         private readonly Action<T> _action;
         private readonly OptionValidator<T>? _validate;
+        private readonly IValueChoices? _choices;
 
         public ActionArgument(string prototype, string? description, Action<T> action, bool hidden = false, OptionValidator<T>? validate = null)
             : base(prototype, description, hidden)
@@ -930,6 +956,8 @@ public static class CommandExtensions
             ArgumentNullException.ThrowIfNull(action);
             _action = action;
             _validate = validate;
+            _choices = IValueChoices.Find(validate);
+            ValueCompleter = IValueChoices.CreateCompleter(_choices);
         }
 
         protected override void OnParseComplete(CommandArgumentContext c)
@@ -939,13 +967,13 @@ public static class CommandExtensions
                 return;
             }
 
-            var parsedValue = Parse<T>(c.ArgumentValue, c);
+            var parsedValue = Parse<T>(c.ArgumentValue, c, _choices);
             if (_validate is not null)
             {
                 var validationError = _validate(parsedValue);
                 if (validationError is not null)
                 {
-                    throw CreateArgumentValidationException(c, validationError);
+                    throw c.CreateInvalidValueException(validationError);
                 }
             }
 
@@ -962,61 +990,5 @@ public static class CommandExtensions
         protected override void OnParseComplete(CommandArgumentContext c)
         {
         }
-    }
-
-    private static CommandOptionException CreateOptionValidationException(OptionContext context, string validationError)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentException.ThrowIfNullOrWhiteSpace(validationError);
-
-        var option = context.Option;
-        var optionDisplayName = option?.GetDisplayName() ?? context.OptionName ?? "option";
-        var fromEnvironment = context.DiagnosticSource == CommandDiagnosticSource.EnvironmentVariable &&
-                              !string.IsNullOrWhiteSpace(context.DiagnosticSourceName);
-
-        var message = fromEnvironment
-            ? context.Command.Config.Localizer($"Invalid value for option `{optionDisplayName}` (from environment variable `{context.DiagnosticSourceName}`): {validationError}")
-            : context.Command.Config.Localizer($"Invalid value for option `{optionDisplayName}`: {validationError}");
-
-        CommandTokenSpan? span = null;
-        if (context.OptionIndex >= 0)
-        {
-            var raw = context.OptionValues.Count > 0 ? context.OptionValues[0] : null;
-            span = new CommandTokenSpan(context.OptionIndex, 0, Math.Max(1, raw?.Length ?? 0));
-        }
-
-        return new CommandOptionException(message, optionDisplayName)
-        {
-            Diagnostic = new CommandDiagnostic(
-                context.DiagnosticSource,
-                context.DiagnosticSourceName,
-                option,
-                context.CommandRunContext.InvocationTokens,
-                span)
-        };
-    }
-
-    private static CommandArgumentException CreateArgumentValidationException(CommandArgumentContext context, string validationError)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        ArgumentException.ThrowIfNullOrWhiteSpace(validationError);
-
-        var argumentDisplayName = context.Argument?.GetDisplayName() ?? context.Argument?.Prototype ?? "argument";
-        var message = context.Command.Config.Localizer($"Invalid value for argument `{argumentDisplayName}`: {validationError}");
-        CommandTokenSpan? span = null;
-        if (context.ArgumentIndex >= 0)
-        {
-            span = new CommandTokenSpan(context.ArgumentIndex, 0, Math.Max(1, context.ArgumentValue?.Length ?? 0));
-        }
-
-        return new CommandArgumentException(message, argumentDisplayName)
-        {
-            Diagnostic = new CommandDiagnostic(
-                CommandDiagnosticSource.CommandLine,
-                null,
-                context.Argument,
-                context.CommandRunContext.InvocationTokens,
-                span)
-        };
     }
 }

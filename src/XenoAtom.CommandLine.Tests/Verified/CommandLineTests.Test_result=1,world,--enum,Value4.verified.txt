@@ -1,2 +1,2 @@
-﻿multi world: Requested value 'Value4' was not found. for option `--enum`
+﻿multi world: Invalid value for option `--enum`: The value must be one of: Value1, Value2, Value3.
 Use `multi world --help` for usage.

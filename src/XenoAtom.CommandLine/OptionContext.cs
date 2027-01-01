@@ -58,4 +58,22 @@ public class OptionContext
     /// Gets the command run context.
     /// </summary>
     public CommandRunContext CommandRunContext { get; }
+
+    internal CommandOptionException CreateInvalidValueException(string error, string? value, Exception? innerException = null)
+    {
+        var optionDisplayName = Option?.GetDisplayName() ?? OptionName ?? "option";
+        var source = DiagnosticSource == CommandDiagnosticSource.EnvironmentVariable ? $" (from environment variable `{DiagnosticSourceName}`)" : "";
+        var message = Command.Config.Localizer($"Invalid value for option `{optionDisplayName}`{source}: {error}");
+
+        CommandTokenSpan? span = null;
+        if (OptionIndex >= 0)
+        {
+            span = new CommandTokenSpan(OptionIndex, 0, Math.Max(1, value?.Length ?? 0));
+        }
+
+        var diagnostic = new CommandDiagnostic(DiagnosticSource, DiagnosticSourceName, Option, CommandRunContext.InvocationTokens, span);
+        return innerException is null
+            ? new CommandOptionException(message, optionDisplayName) { Diagnostic = diagnostic }
+            : new CommandOptionException(message, OptionName ?? optionDisplayName, innerException) { Diagnostic = diagnostic };
+    }
 }

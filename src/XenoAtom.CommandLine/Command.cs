@@ -725,20 +725,15 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
             {
                 if (option.OptionValueType == OptionValueType.None)
                 {
-                    if (!TryParseBooleanEnvironmentValue(envValue!, out var enabled))
-                    {
-                        throw CreateEnvironmentOptionException(
-                            option,
-                            envVarName,
-                            runContext.InvocationTokens,
-                            Config.Localizer("The value must be a boolean (`true`, `false`, `1`, `0`, `yes`, `no`)."));
-                    }
+                    var isOn = ParseFlagValue(envValue, optionContext);
 
-                    if (!enabled)
+                    // An action that only gets a name can ignore that the flag is off, so it is not called.
+                    if (!isOn && !option.IsBooleanFlag)
                         continue;
 
-                    optionContext.OptionValues.Add(option.GetCanonicalName());
+                    optionContext.OptionValues.Add(isOn ? option.GetCanonicalName() : null);
                     option.Invoke(optionContext);
+                    option.WasSet = isOn;
                     continue;
                 }
 
@@ -765,14 +760,14 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
                     optionContext.Option.Invoke(optionContext);
                 }
             }
-            catch (CommandOptionException ex)
+            catch (CommandOptionException ex) when (ex.Diagnostic?.Source != CommandDiagnosticSource.EnvironmentVariable)
             {
                 throw CreateEnvironmentOptionException(option, envVarName, runContext.InvocationTokens, ex.Message, ex);
             }
         }
     }
 
-    private CommandOptionException CreateEnvironmentOptionException(Option option, string environmentVariableName, IReadOnlyList<string>? tokens, string message, Exception? innerException = null)
+    private CommandOptionException CreateEnvironmentOptionException(Option option, string environmentVariableName, IReadOnlyList<string>? tokens, string message, Exception innerException)
     {
         var optionDisplayName = option.GetDisplayName();
         var formattedMessage = Config.Localizer($"Invalid value for option `{optionDisplayName}` (from environment variable `{environmentVariableName}`): {message}");
@@ -782,18 +777,16 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
             option,
             tokens,
             null);
-        return innerException == null
-            ? new CommandOptionException(formattedMessage, optionDisplayName) { Diagnostic = diagnostic }
-            : new CommandOptionException(formattedMessage, optionDisplayName, innerException) { Diagnostic = diagnostic };
+        return new CommandOptionException(formattedMessage, optionDisplayName, innerException) { Diagnostic = diagnostic };
     }
 
-    private static bool TryParseBooleanEnvironmentValue(string value, out bool enabled)
+    // The value of a flag, from the command line (`--flag=false`) or from an environment variable.
+    private bool ParseFlagValue(ReadOnlySpan<char> value, OptionContext c)
     {
         if (value.Equals("true", StringComparison.OrdinalIgnoreCase) ||
             value.Equals("1", StringComparison.OrdinalIgnoreCase) ||
             value.Equals("yes", StringComparison.OrdinalIgnoreCase))
         {
-            enabled = true;
             return true;
         }
 
@@ -801,12 +794,10 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
             value.Equals("0", StringComparison.OrdinalIgnoreCase) ||
             value.Equals("no", StringComparison.OrdinalIgnoreCase))
         {
-            enabled = false;
-            return true;
+            return false;
         }
 
-        enabled = false;
-        return false;
+        throw c.CreateInvalidValueException(Config.Localizer("The value must be a boolean (`true`, `false`, `1`, `0`, `yes`, `no`)."), value.ToString());
     }
 
     private void ValidateOptionConstraints(CommandRunContext runContext)
@@ -1215,15 +1206,7 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
             switch (p.OptionValueType)
             {
                 case OptionValueType.None:
-                    if (sepIndex >= 0)
-                    {
-                        throw new CommandOptionException(Config.Localizer($"The option `{c.OptionName}` does not take a value."), c.OptionName)
-                        {
-                            Diagnostic = CreateDiagnostic(c.CommandRunContext, p, c.OptionIndex, argument.Length)
-                        };
-                    }
-
-                    c.OptionValues.Add(name.ToString());
+                    c.OptionValues.Add(sepIndex < 0 || ParseFlagValue(value, c) ? name.ToString() : null);
                     c.Option.Invoke(c);
                     break;
                 case OptionValueType.Optional:
@@ -1235,7 +1218,7 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
         }
 
         // no match; is it a bool option?
-        if (TryParseBool(argument, name, c))
+        if (sepIndex < 0 && TryParseBool(argument, name, c))
             return true;
         // is it a bundled option?
         if (TryParseBundledValue(flag, argument.AsSpan(flagLength), c, argument))

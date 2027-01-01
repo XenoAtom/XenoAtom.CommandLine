@@ -3,6 +3,7 @@
 // See license.txt file in the project root for full license information.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
@@ -74,22 +75,16 @@ public static class Validate
     /// <summary>
     /// Validates that a value is one of the provided allowed values.
     /// </summary>
+    /// <remarks>
+    /// Given directly to an option or argument, and not through <see cref="Chain{T}"/>, shell completions offer these values.
+    /// </remarks>
     public static OptionValidator<T> OneOf<T>(params T[] allowedValues) where T : IEquatable<T>
     {
         ArgumentNullException.ThrowIfNull(allowedValues);
         if (allowedValues.Length == 0)
             throw new ArgumentException("At least one allowed value must be provided.", nameof(allowedValues));
 
-        return value =>
-        {
-            for (var i = 0; i < allowedValues.Length; i++)
-            {
-                if (allowedValues[i].Equals(value))
-                    return null;
-            }
-
-            return $"The value must be one of: {string.Join(", ", allowedValues)}.";
-        };
+        return new OneOfValidator<T>(allowedValues).Validate;
     }
 
     /// <summary>
@@ -154,6 +149,25 @@ public static class Validate
     {
         ArgumentNullException.ThrowIfNull(validator);
         return validator;
+    }
+
+    private sealed class OneOfValidator<T>(T[] allowedValues) : IValueChoices where T : IEquatable<T>
+    {
+        // Written as they are parsed: with the invariant culture.
+        public IReadOnlyList<string> Choices => Array.ConvertAll(allowedValues, static value => Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty);
+
+        public string Error => $"The value must be one of: {string.Join(", ", Choices)}.";
+
+        public string? Validate(T value)
+        {
+            foreach (var allowedValue in allowedValues)
+            {
+                if (allowedValue.Equals(value))
+                    return null;
+            }
+
+            return Error;
+        }
     }
 }
 
