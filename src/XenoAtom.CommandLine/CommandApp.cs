@@ -257,7 +257,7 @@ public class CommandApp : Command
             foreach (var entry in state.Command.SubCommands)
             {
                 var sub = entry.Value;
-                if (!sub.IsActive() || sub.Hidden)
+                if (!sub.IsActive() || sub.Hidden || (state.PositionalCount > 0 && state.Command.Arguments.Count > 0))
                     continue;
 
                 if (!hasPrefix || sub.Name.StartsWith(currentToken, StringComparison.OrdinalIgnoreCase))
@@ -581,9 +581,6 @@ public class CommandApp : Command
 
     private static IEnumerable<string> GetArgumentCompletions(Command command, int positionalIndex, string currentToken)
     {
-        if (command.SubCommands.Count > 0)
-            yield break;
-
         CommandArgument? argument = null;
 
         var activeArgs = new List<CommandArgument>();

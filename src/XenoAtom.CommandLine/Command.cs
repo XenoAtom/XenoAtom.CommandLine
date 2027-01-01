@@ -237,9 +237,13 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
                     return await subCommand.InvokeCoreAsync(extra, runConfig, output, executeAction, parseState).ConfigureAwait(false);
                 }
 
-                var unknownTokens = CreateUnknownTokenInfos(this, [subCommandName], commandContext.InvocationTokens);
-                HandleUnknownTokens(runConfig, output, UnknownTokenKind.UnknownCommandOrOption, unknownTokens, commandContext.InvocationTokens, parseState);
-                return new InvocationOutcome(this, extra, 1);
+                // What is not a command is an argument, if this command can take some.
+                if (Action is null || !HasActiveArguments())
+                {
+                    var unknownTokens = CreateUnknownTokenInfos(this, [subCommandName], commandContext.InvocationTokens);
+                    HandleUnknownTokens(runConfig, output, UnknownTokenKind.UnknownCommandOrOption, unknownTokens, commandContext.InvocationTokens, parseState);
+                    return new InvocationOutcome(this, extra, 1);
+                }
             }
 
             if (!commandContext.ShouldRunAfterParsingOptions)
@@ -250,6 +254,11 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
             extra = ParseArgumentsAndDefaultOption(commandContext, extra);
             if (Action == null)
             {
+                if (SubCommands.Count > 0)
+                {
+                    throw new CommandException(Config.Localizer("Missing command."));
+                }
+
                 var unknownTokens = CreateUnknownTokenInfos(this, extra, commandContext.InvocationTokens);
                 HandleUnknownTokens(runConfig, output, UnknownTokenKind.UnknownOption, unknownTokens, commandContext.InvocationTokens, parseState);
                 return new InvocationOutcome(this, extra, 1);
@@ -649,7 +658,7 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
                 continue;
             }
 
-            if (process && _subCommands.ContainsKey(argument))
+            if (process && IsSubCommandToken(argument, isFirst: unprocessed.Count == 0))
             {
                 unprocessed.Add(argument);
                 process = false;
@@ -685,6 +694,20 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
             c.Option.Invoke(c);
 
         return unprocessed;
+    }
+
+    private bool IsSubCommandToken(string token, bool isFirst)
+        => _subCommands.TryGetValue(token, out var subCommand) && (!HasActiveArguments() || (isFirst && subCommand.IsActive()));
+
+    private bool HasActiveArguments()
+    {
+        foreach (var argument in _arguments)
+        {
+            if (argument.IsActive())
+                return true;
+        }
+
+        return false;
     }
 
     private void ResetOptionParsingState()
@@ -1741,17 +1764,25 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
         {
             if (sb.Length > 0) sb.Append(' ');
             sb.Append(_("<command>"));
-            return sb.ToString();
+            if (Action is null)
+            {
+                return sb.ToString();
+            }
         }
 
-        var hasListArgument = false;
+        // A command is run, or the arguments are given to this one.
+        var isAlternative = hasVisibleSubCommands;
         foreach (var argument in _arguments)
         {
             if (!argument.IsActive() || argument.Hidden)
                 continue;
             if (sb.Length > 0) sb.Append(' ');
+            if (isAlternative)
+            {
+                sb.Append("| ");
+                isAlternative = false;
+            }
             sb.Append(argument.GetDisplayName());
-            hasListArgument = argument.IsList;
         }
 
         return sb.ToString();
