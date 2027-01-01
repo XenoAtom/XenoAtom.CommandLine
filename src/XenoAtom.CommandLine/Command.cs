@@ -1215,6 +1215,14 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
             switch (p.OptionValueType)
             {
                 case OptionValueType.None:
+                    if (sepIndex >= 0)
+                    {
+                        throw new CommandOptionException(Config.Localizer($"The option `{c.OptionName}` does not take a value."), c.OptionName)
+                        {
+                            Diagnostic = CreateDiagnostic(c.CommandRunContext, p, c.OptionIndex, argument.Length)
+                        };
+                    }
+
                     c.OptionValues.Add(name.ToString());
                     c.Option.Invoke(c);
                     break;
@@ -1273,7 +1281,8 @@ public class Command  : CommandContainer, ICommandNodeDescriptor
             return false;
 
         var baseName = name[..^1];
-        if (!TryGetOption(baseName, out var p) || !p.IsActive())
+        // Only a flag can be enabled or disabled. An option with a value would get null instead of the value it requires.
+        if (!TryGetOption(baseName, out var p) || !p.IsActive() || p.OptionValueType != OptionValueType.None)
             return false;
 
         p.WasSetOnCommandLine = true;

@@ -86,6 +86,8 @@ await app.RunAsync(["-v-"]);  // verbose == false
 ```
 <!-- endSnippet -->
 
+Any other value is an error: `--verbose=false` does not turn the flag on.
+
 ## Required Value Options
 
 Append `=` to the prototype to require a value:
